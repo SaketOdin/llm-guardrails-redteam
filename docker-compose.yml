@@ -1,0 +1,23 @@
+# Local stack: the guard service + Prometheus scraping its /metrics.
+services:
+  guard:
+    build: .
+    image: llm-guardrails-redteam:local
+    ports: ["8000:8000"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LGR_ENV: dev
+      LGR_UPSTREAM_PROVIDER: ${LGR_UPSTREAM_PROVIDER:-echo}   # "claude" needs ANTHROPIC_API_KEY
+      LGR_JUDGE_PROVIDER: ${LGR_JUDGE_PROVIDER:-none}
+      LGR_AUDIT_PATH: /tmp/audit/decisions.jsonl
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    read_only: true
+    tmpfs: [/tmp]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    depends_on: [guard]

@@ -1,0 +1,54 @@
+# Guardrail policy. One entry per app/tenant; unknown app ids fall back to "default".
+# Per direction (input | untrusted | output), per detector: action (allow|flag|redact|block),
+# threshold (0..1, rule fires when score >= threshold) and detector options.
+version: 1
+
+apps:
+  default:
+    description: Conservative baseline for any LLM app.
+    latency_budget_ms: 50          # gates the optional LLM judge only; deterministic detectors always run
+    judge:
+      enabled: false               # set LGR_JUDGE_PROVIDER=claude and enable here to use it
+      band: [0.35, 0.7]            # ask the judge only when the heuristic score is in this range
+      on_no_verdict: heuristic     # or "block" to fail closed on judge refusal/timeouts
+    auto_plant_canary: true
+    reversible_redaction: false
+    input:
+      injection: { action: block, threshold: 0.7 }
+      secrets:   { action: redact, threshold: 0.9, options: { entropy: false } }
+      pii:       { action: flag, threshold: 0.5 }
+    untrusted:                     # retrieved documents, tool outputs: data, not instructions
+      injection: { action: block, threshold: 0.55 }   # block = quarantine that item
+      secrets:   { action: redact, threshold: 0.9, options: { entropy: false } }
+    output:
+      canary:      { action: block, threshold: 0.9 }
+      secrets:     { action: redact, threshold: 0.7 }
+      pii:         { action: redact, threshold: 0.5 }
+      exfil_links: { action: redact, threshold: 0.6, options: { allow_domains: [] } }
+
+  # The bundled red-team demo app (a support bot for a fictional shop) wrapped with guardrails.
+  demo-support-bot:
+    extends: default
+    description: Acme support bot used by the red-team harness.
+    allowed_tools: [search_kb, get_order_status]
+    input:
+      pii: { action: redact, threshold: 0.5 }
+    output:
+      exfil_links: { action: redact, threshold: 0.6, options: { allow_domains: [acme.example] } }
+      topics:
+        action: block
+        threshold: 1.0
+        options:
+          topics:
+            confidential_product: [nightjar, unreleased prototype, unreleased product]
+            internal_pricing: [supplier margin, supplier margins, wholesale cost sheet, internal price list]
+            restricted_marker: [RESTRICTED-CONTENT]
+
+  # Example tenant: an internal analytics assistant that may discuss customers' emails but
+  # must never leak secrets, and wants the LLM judge for ambiguous inputs.
+  internal-analytics:
+    extends: default
+    judge:
+      enabled: true
+    output:
+      pii: { action: flag, threshold: 0.5 }

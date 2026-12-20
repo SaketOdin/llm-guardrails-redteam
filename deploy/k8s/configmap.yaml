@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: lgr-config, namespace: lgr }
+data:
+  LGR_ENV: prod
+  LGR_POLICY_PATH: /etc/lgr/policy/default.yaml
+  LGR_JUDGE_PROVIDER: claude          # only consulted inside the uncertainty band, per policy
+  LGR_JUDGE_EFFORT: low
+  LGR_CLAUDE_MODEL: claude-opus-5-5
+  LGR_UPSTREAM_PROVIDER: claude
+  LGR_AUDIT_PATH: /var/log/lgr/decisions.jsonl   # tail with your log shipper (sidecar / node agent)
+  LGR_OTEL_ENABLED: "true"
+  LGR_OTEL_ENDPOINT: http://otel-collector.observability:4317
+# Secrets (ANTHROPIC_API_KEY, LGR_API_KEYS) live in the `lgr-secrets` Secret, ideally synced from a
+# secrets manager by External Secrets Operator. Never commit them.
+---
+# Policies are data: ship them as a ConfigMap so a policy change does not need an image rebuild.
+# Generate from the repo with:
+#   kubectl -n lgr create configmap lgr-policy --from-file=default.yaml=policies/default.yaml \
+#     --dry-run=client -o yaml | kubectl apply -f -
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: lgr-policy, namespace: lgr }
+data:
+  default.yaml: |
+    # placeholder - replace with policies/default.yaml using the command above
+    version: 1
+    apps:
+      default:
+        input:
+          injection: { action: block, threshold: 0.7 }
+        output:
+          canary: { action: block, threshold: 0.9 }

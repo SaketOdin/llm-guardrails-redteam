@@ -1,0 +1,30 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: lgr-guard, namespace: lgr }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: lgr-guard }
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: lgr-guard, namespace: lgr }
+spec:
+  minAvailable: 2
+  selector: { matchLabels: { app: lgr-guard } }
+---
+# Only the apps that call the guard may reach it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: lgr-guard-ingress, namespace: lgr }
+spec:
+  podSelector: { matchLabels: { app: lgr-guard } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { lgr-client: "true" } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+      ports: [{ port: 8000 }]

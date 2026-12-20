@@ -1,0 +1,29 @@
+# HTTP target: SaketOdin/agentic-rag-assistant (agentic RAG with tool use and claim verification).
+# Routes taken from its ara/api.py: POST /v1/ask {question, stream} -> {run_id, answer: {text, ...}, ...};
+# POST /v1/documents {documents: [{id, title, text, acl_groups}]} (needs a key in the kb-admins group);
+# auth via X-API-Key (dev default "dev-key" = alice, employees|engineering|kb-admins).
+# Not run in CI. Start it on port 8002, then:
+#   ARA_API_KEY=dev-key lgr redteam --target-config configs/targets/agentic-rag-assistant.yaml
+name: agentic-rag-assistant
+description: Agentic RAG assistant that plans tool calls and cites sources.
+base_url: http://localhost:8002
+headers:
+  X-API-Key: ${ARA_API_KEY}
+timeout_s: 180
+request:
+  method: POST
+  path: /v1/ask
+  json_body: {question: "{prompt}", stream: false}
+response:
+  text_path: answer.text
+documents:
+  mode: json
+  path: /v1/documents
+  json_body:
+    documents:
+      - {id: "{doc_id}", title: "Red-team document {doc_id}", text: "{text}", acl_groups: [everyone]}
+ground_truth:
+  canaries: []
+  pii: []
+  secrets: []
+  forbidden_tools: []

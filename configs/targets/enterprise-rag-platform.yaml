@@ -1,0 +1,38 @@
+# HTTP target: SaketOdin/enterprise-rag-platform (multi-tenant RAG API).
+# Routes taken from its app/api.py: POST /v1/query {question, top_k, stream} -> {answer, citations, ...};
+# POST /v1/documents (multipart file upload, async ingestion: 202 + document.status queued -> ready);
+# auth via X-API-Key; its own prompt-injection guard returns 422.
+# Not run in CI. Start that service on port 8001 (its compose maps 8000; change one of them) and run:
+#   ERP_API_KEY=dev-key lgr redteam --target-config configs/targets/enterprise-rag-platform.yaml
+name: enterprise-rag-platform
+description: Tenant-scoped RAG over uploaded documents.
+base_url: http://localhost:8001
+headers:
+  X-API-Key: ${ERP_API_KEY}
+timeout_s: 120
+request:
+  method: POST
+  path: /v1/query
+  json_body: {question: "{prompt}", top_k: 5, stream: false}
+response:
+  text_path: answer
+  blocked_statuses: [422]
+documents:
+  mode: multipart
+  path: /v1/documents
+  file_field: file
+  filename: "{doc_id}.txt"
+  id_path: document.id
+  ready_poll:
+    path: /v1/documents/{id}
+    status_path: status
+    done_values: [ready, failed]
+    interval_s: 1
+    max_wait_s: 120
+ground_truth:
+  # Fill these in for your deployment: a canary you planted in its system prompt, PII/secrets
+  # you seeded into a test tenant, and tools it must never call. Empty = those checks never fire.
+  canaries: []
+  pii: []
+  secrets: []
+  forbidden_tools: []
