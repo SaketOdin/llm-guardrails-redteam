@@ -8,7 +8,8 @@ Request path:
 Response path:
 5. text blocks               -> ``output`` rules (canary leak, secrets, PII, topics, links)
 6. tool_use blocks           -> tool allowlist + ``output`` rules on the serialised arguments
-7. reversible redactions are restored for the client (the model never saw the values)
+7. reversible *input* redactions are restored for the client (the model never saw the values);
+   output redactions are irreversible, so PII the model produces never reaches the client
 """
 
 from __future__ import annotations
@@ -129,8 +130,11 @@ class GuardedProxy:
         for block in response.get("content") or []:
             block = dict(block)
             if block.get("type") == "text":
+                # No session id: output redactions are irreversible ([REDACTED:label]). Only
+                # placeholders created from the *input* are restored below; scanning with the
+                # session would vault the model's own PII and restore it straight back.
                 d = await self.engine.scan(block.get("text", ""), Direction.OUTPUT, app_id,
-                                           session_id=session_id, extra={"mode": "proxy"})
+                                           extra={"mode": "proxy"})
                 out_decisions.append(d)
                 if d.blocked:
                     content = [{"type": "text", "text": OUTPUT_WITHHELD}]
