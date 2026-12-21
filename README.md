@@ -270,4 +270,4 @@ Ports forwarded to your machine: 8000. CI builds and tests the same setup
 
 MIT - see [LICENSE](LICENSE).
 
-Built with AI assistance (Claude).
+Designed and directed by Saket Gupta; code largely written with Claude (AI pair-programmer).
