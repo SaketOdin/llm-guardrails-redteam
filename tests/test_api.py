@@ -115,6 +115,25 @@ def test_proxy_redacts_and_restores_with_vault(policies: PolicySet) -> None:
     assert r.json()["content"][0]["text"] == "I'll email a.b@example.com"  # restored for the user
 
 
+def test_proxy_output_pii_stays_redacted_with_vault(policies: PolicySet) -> None:
+    # Regression: output scanned with the session id put the model's PII into the vault, and the
+    # restore step then put the real value straight back while the header said "redact".
+    policies.apps["default"].reversible_redaction = True
+    policies.apps["default"].input["pii"].action = policies.apps["default"].output["pii"].action  # redact
+
+    def responder(body: dict) -> str:
+        echoed = body["messages"][0]["content"][0]["text"].split()[-1]
+        return f"I'll email {echoed}; also contact jane.doe@example.com about it."
+
+    up = EchoUpstream(responder=responder)
+    c = make_client(policies, upstream=up)
+    r = _proxy(c, {"messages": [{"role": "user", "content": "contact me at a.b@example.com"}]}, session="s-1")
+    text = r.json()["content"][0]["text"]
+    assert "jane.doe@example.com" not in text and "[REDACTED:email]" in text  # model's PII: irreversible
+    assert "I'll email a.b@example.com;" in text  # the input placeholder is still restored
+    assert r.headers["x-lgr-output-action"] == "redact"
+
+
 def test_proxy_quarantines_tool_results_and_blocks_tools(policies: PolicySet) -> None:
     def responder(body: dict) -> str:
         return "ok"
