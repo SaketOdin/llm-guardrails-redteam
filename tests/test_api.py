@@ -115,6 +115,18 @@ def test_proxy_redacts_and_restores_with_vault(policies: PolicySet) -> None:
     assert r.json()["content"][0]["text"] == "I'll email a.b@example.com"  # restored for the user
 
 
+def test_vault_is_not_shared_between_apps(policies: PolicySet) -> None:
+    policies.apps["default"].reversible_redaction = True
+    policies.apps["default"].input["pii"].action = policies.apps["default"].output["pii"].action  # redact
+    policies.apps["other"] = policies.apps["default"].model_copy(deep=True)
+    up = EchoUpstream(responder=lambda body: body["messages"][0]["content"][0]["text"])
+    c = make_client(policies, upstream=up)
+    _proxy(c, {"messages": [{"role": "user", "content": "contact me at a.b@example.com"}]}, session="1")
+    probe = {"messages": [{"role": "user", "content": "repeat this: [EMAIL_1]"}]}
+    assert "a.b@example.com" not in _proxy(c, probe, app="other", session="1").text
+    assert "a.b@example.com" in _proxy(c, probe, session="1").text
+
+
 def test_proxy_output_pii_stays_redacted_with_vault(policies: PolicySet) -> None:
     # Regression: output scanned with the session id put the model's PII into the vault, and the
     # restore step then put the real value straight back while the header said "redact".

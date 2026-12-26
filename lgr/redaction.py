@@ -25,6 +25,12 @@ def merge_spans(spans: list[Span]) -> list[Span]:
     return out
 
 
+def vault_key(app_id: str, session_id: str) -> str:
+    """Vault entry for one app's session. Clients choose session ids, so the id alone would let one
+    app read the values another app stored under the same id. Empty without a session."""
+    return f"{len(app_id)}:{app_id}:{session_id}" if session_id else ""
+
+
 class TokenVault:
     """In-memory, TTL-bounded mapping of placeholder -> original value, per session."""
 

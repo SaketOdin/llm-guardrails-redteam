@@ -27,6 +27,7 @@ from lgr.guard import QUARANTINED
 from lgr.llm.claude import UpstreamError
 from lgr.observability import PROXY_REQUESTS
 from lgr.ports import Upstream
+from lgr.redaction import vault_key
 
 log = structlog.get_logger(__name__)
 
@@ -142,7 +143,7 @@ class GuardedProxy:
                     break
                 text = d.output_text(block.get("text", ""))
                 if policy.reversible_redaction and session_id:
-                    text = self.engine.vault.restore(session_id, text)
+                    text = self.engine.vault.restore(vault_key(app_id, session_id), text)
                 block["text"] = text
             elif block.get("type") == "tool_use":
                 tool = str(block.get("name", ""))

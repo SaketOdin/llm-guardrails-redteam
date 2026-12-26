@@ -30,7 +30,7 @@ from lgr.observability import (
 )
 from lgr.policy import AppPolicy, PolicySet
 from lgr.ports import AuditSink, Detector, Judge
-from lgr.redaction import TokenVault, redact
+from lgr.redaction import TokenVault, redact, vault_key
 
 log = structlog.get_logger(__name__)
 
@@ -144,7 +144,8 @@ class GuardEngine:
         if action is Action.REDACT:
             spans: list[Span] = [s for h in hits if h.action is Action.REDACT for s in h.spans]
             use_vault = policy.reversible_redaction and bool(session_id)
-            redacted = redact(text, spans, vault=self.vault if use_vault else None, session_id=session_id)
+            redacted = redact(text, spans, vault=self.vault if use_vault else None,
+                              session_id=vault_key(app_id, session_id))
 
         elapsed = self._clock() - t0
         exceeded = elapsed > budget_s
